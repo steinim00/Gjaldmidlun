@@ -226,10 +226,12 @@
 
 <script>
   // If API_BASE_URL is set, the page talks to a live backend (GET /fx/all,
-  // POST /fx/convert) — see README for self-hosting. Otherwise it falls back
-  // to the static rates.json snapshot that the GitHub Pages deploy workflow
-  // refreshes hourly, and computes conversions client-side from that rate.
+  // POST /fx/convert) — see README for self-hosting. Otherwise it fetches
+  // the rates straight from Frankfurter and computes conversions client-side.
+  // The static rates.json snapshot is only a fallback: GitHub disables the
+  // scheduled workflow that refreshes it after 60 days without commits.
   const API_BASE = window.API_BASE_URL || null;
+  const FRANKFURTER_URL = "https://api.frankfurter.dev/v1/latest";
 
   const currencyNames = {
     USD: "Bandaríkjadalur",
@@ -325,6 +327,37 @@
     }).format(value);
   }
 
+  async function fetchLiveRates() {
+    const codes = Object.keys(currencyNames);
+    const response = await fetch(
+      `${FRANKFURTER_URL}?base=ISK&symbols=${codes.join(",")}`,
+      { cache: "no-cache", signal: AbortSignal.timeout(5000) }
+    );
+    if (!response.ok) {
+      throw new Error(`Villa frá þjónustu (${response.status})`);
+    }
+    const payload = await response.json();
+    if (codes.some((code) => !payload.rates[code])) {
+      throw new Error("Gengi vantar í svar");
+    }
+    return {
+      date: payload.date,
+      rates: codes.map((code) => ({
+        destination_currency: code,
+        conversion_rate: payload.rates[code],
+      })),
+    };
+  }
+
+  async function fetchSnapshotRates() {
+    const response = await fetch("./rates.json", { cache: "no-store" });
+    if (!response.ok) {
+      throw new Error(`Villa frá þjónustu (${response.status})`);
+    }
+    const payload = await response.json();
+    return { date: payload.generated_at, rates: payload.rates };
+  }
+
   async function loadRatesTable() {
     const statusEl = document.getElementById("table-status");
     const updatedEl = document.getElementById("table-updated");
@@ -340,15 +373,12 @@
         }
         data = await response.json();
       } else {
-        const response = await fetch("./rates.json", { cache: "no-store" });
-        if (!response.ok) {
-          throw new Error(`Villa frá þjónustu (${response.status})`);
-        }
-        const payload = await response.json();
-        data = payload.rates;
-        if (payload.generated_at) {
-          const updated = new Date(payload.generated_at);
-          updatedEl.textContent = `Síðast uppfært: ${updated.toLocaleString("is-IS")}`;
+        const result = await fetchLiveRates().catch(fetchSnapshotRates);
+        data = result.rates;
+        if (result.date) {
+          const updated = new Date(result.date);
+          // Not toLocaleDateString: some browsers lack is-IS and show US order.
+          updatedEl.textContent = `Gengi frá: ${updated.getDate()}.${updated.getMonth() + 1}.${updated.getFullYear()}`;
           updatedEl.style.display = "block";
         }
       }

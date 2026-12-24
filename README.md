@@ -135,8 +135,8 @@ ofan) skal setja eftirfarandi í `<head>` á `index.html` áður en
 <script>window.API_BASE_URL = "http://localhost:8000";</script>
 ```
 
-Ef `API_BASE_URL` er ekki stillt les síðan í staðinn úr `rates.json` í
-sömu möppu (sjá næsta kafla um GitHub Pages).
+Ef `API_BASE_URL` er ekki stillt sækir síðan gengið beint frá Frankfurter,
+með `rates.json` í sömu möppu til vara (sjá næsta kafla um GitHub Pages).
 
 ## Útgáfa á GitHub Pages
 
@@ -147,8 +147,10 @@ lausn:
 - Vinnuferli í GitHub Actions (`.github/workflows/deploy-pages.yml`) keyrir
   á klukkutíma fresti (og við hverja `push` á `main`). Það sækir núverandi
   gengi með `scripts/fetch_rates.py` og býr til `frontend/rates.json`.
-- Forsíðan les sjálfkrafa úr `rates.json` þegar `window.API_BASE_URL` er
-  ekki stillt, og reiknar umreikninga í vafranum út frá vistuðu gengi.
+- Forsíðan sækir gengið beint frá Frankfurter þegar `window.API_BASE_URL` er
+  ekki stillt, og reiknar umreikninga í vafranum. Ef það tekst ekki les hún
+  úr `rates.json`. GitHub slekkur á tímasettu vinnuferlinu eftir 60 daga án
+  breytinga í safninu, svo `rates.json` getur úrelst.
   Þannig þarf enginn lifandi bakendi að keyra fyrir Pages-útgáfuna.
 - Þegar `API_BASE_URL` er stillt (t.d. með sjálfhýstum bakenda) notar
   síðan þess í stað `GET /fx/all` og `POST /fx/convert` í rauntíma, eins og
